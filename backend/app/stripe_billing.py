@@ -159,12 +159,32 @@ def sync_subscription(db: Session, user: UserProfile, sub: dict) -> None:
 
 # ---------- вебхуки ----------
 
+def webhook_secrets() -> list[str]:
+    """Секреты, которыми может быть подписан вебхук: текущий секрет `stripe listen` (читаем файл каждый раз —
+    CLI меняет секрет при переподключении) и постоянный секрет endpoint из Dashboard."""
+    out = []
+    if settings.stripe_webhook_secret_file:
+        try:
+            with open(settings.stripe_webhook_secret_file) as f:
+                s = f.read().strip()
+            if s:
+                out.append(s)
+        except OSError:
+            pass
+    if settings.stripe_webhook_secret and settings.stripe_webhook_secret not in out:
+        out.append(settings.stripe_webhook_secret)
+    return out
+
+
 def verify_signature(body: bytes, header: str) -> bool:
-    try:
-        stripe.WebhookSignature.verify_header(body.decode(), header, settings.stripe_webhook_secret, SIGNATURE_TOLERANCE)
-        return True
-    except (stripe.SignatureVerificationError, ValueError):
-        return False
+    for secret in webhook_secrets():
+        try:
+            stripe.WebhookSignature.verify_header(body.decode(), header, secret, SIGNATURE_TOLERANCE)
+            return True
+        except (stripe.SignatureVerificationError, ValueError):
+            continue
+    log.warning("Вебхук Stripe отклонён: подпись не совпала ни с одним секретом (%d)", len(webhook_secrets()))
+    return False
 
 
 def _invoice_subscription_id(inv: dict) -> str | None:

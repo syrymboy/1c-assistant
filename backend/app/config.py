@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     payment_webhook_secret: str = "dev-webhook-secret"  # общий секрет приложения и платёжного провайдера
     payment_provider: str = "simulator"  # simulator | stripe
     stripe_secret_key: str = ""  # sk_test_...
-    stripe_webhook_secret: str = ""  # whsec_... (из Stripe Dashboard или `stripe listen`)
+    stripe_webhook_secret: str = ""  # whsec_... постоянного endpoint из Stripe Dashboard
+    stripe_webhook_secret_file: str = ""  # файл с текущим секретом `stripe listen` (он меняется при переподключении)
     public_url: str = "http://localhost:3000"  # куда Stripe возвращает пользователя после оплаты
     onec_odata_url: str = "http://onec-mock:8100/odata/standard.odata"  # адрес стандартного интерфейса OData базы 1С
     onec_user: str = "odata"

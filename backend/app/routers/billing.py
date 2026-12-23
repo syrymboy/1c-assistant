@@ -151,7 +151,7 @@ def portal(profile: UserProfile = Depends(_profile)):
 async def stripe_webhook(request: Request, stripe_signature: str = Header(default="", alias="Stripe-Signature"),
                          db: Session = Depends(get_db)):
     """Stripe подписывает тело запроса (`Stripe-Signature: t=…,v1=…`); без верной подписи событие не принимается."""
-    if not stripe_billing.enabled() or not settings.stripe_webhook_secret:
+    if not stripe_billing.enabled() or not stripe_billing.webhook_secrets():
         raise HTTPException(404, "Stripe не включён")
     body = await request.body()
     if not stripe_billing.verify_signature(body, stripe_signature):

@@ -83,6 +83,8 @@ services:
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-simulator}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # секрет, который сейчас использует stripe-listen; читается при каждом вебхуке
+      STRIPE_WEBHOOK_SECRET_FILE: /run/stripe/whsec
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       INTERNAL_URL: http://localhost:8000
       ONEC_ODATA_URL: ${ONEC_ODATA_URL:-http://onec-mock:8100/odata/standard.odata}
@@ -90,6 +92,8 @@ services:
       ONEC_PASSWORD: ${ONEC_PASSWORD:-odata}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - stripe-secret:/run/stripe:ro
     depends_on:
       app-db:
         condition: service_healthy
@@ -111,6 +115,35 @@ services:
     depends_on:
       - backend
 
+  # Локальная доставка вебхуков Stripe (тестовый режим). Stripe CLI выдаёт секрет подписи сам и меняет его
+  # при переподключении сессии, поэтому актуальный секрет пишется в общий том, а backend читает его оттуда.
+  # Без STRIPE_SECRET_KEY сервис просто ждёт и ничего не делает.
+  stripe-listen:
+    image: stripe/stripe-cli:v1.55.12
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$STRIPE_SECRET_KEY" ]; then echo "STRIPE_SECRET_KEY не задан — вебхуки Stripe не слушаем"; exec sleep 2147483647; fi
+        stripe listen --api-key "$$STRIPE_SECRET_KEY" \
+          --events invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted \
+          --forward-to http://backend:8000/api/webhooks/stripe 2>&1 |
+        while IFS= read -r line; do
+          s=$$(echo "$$line" | grep -o 'whsec_[A-Za-z0-9]*')
+          if [ -n "$$s" ]; then printf '%s' "$$s" > /shared/whsec.tmp && mv /shared/whsec.tmp /shared/whsec; fi
+          echo "$$line" | sed 's/whsec_[A-Za-z0-9]*/whsec_***/g'
+        done
+    volumes:
+      - stripe-secret:/shared
+    restart: unless-stopped
+    depends_on:
+      - backend
+
 volumes:
   keycloak-db-data:
   app-db-data:
+  stripe-secret:

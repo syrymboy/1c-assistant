@@ -77,13 +77,12 @@ Issuer токена проверяется по внешнему адресу (`
 
 1. Зарегистрируйтесь на stripe.com, включите Test mode, возьмите `sk_test_…` в Developers → API keys.
 2. В Settings → Billing → Customer portal сохраните настройки портала (нужно один раз для кнопки «Карта и счета»).
-3. Запустите пересылку вебхуков и скопируйте выданный `whsec_…`:
-   ```bash
-   stripe listen --forward-to localhost:3000/api/webhooks/stripe
-   ```
-4. В `.env`: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_…`, `STRIPE_WEBHOOK_SECRET=whsec_…`, затем `docker compose up --build -d`.
+3. В `.env`: `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY=sk_test_…`, затем `docker compose up --build -d`.
+   Вебхуки доставляет сервис `stripe-listen` (Stripe CLI в compose) прямо в backend. Секрет подписи CLI выдаёт сам и меняет
+   при переподключении, поэтому сервис кладёт актуальный секрет в общий том, а backend читает его при каждом вебхуке —
+   `STRIPE_WEBHOOK_SECRET` для локальной работы не нужен. Проверить доставку: `docker compose logs -f stripe-listen` (ответ `[200]`).
 
-Оплата: карта `4242 4242 4242 4242`, любая будущая дата, любой CVC (отказ — `4000 0000 0000 0002`, 3-D Secure — `4000 0025 0000 3155`). При ngrok вместо CLI можно добавить endpoint `PUBLIC_URL/api/webhooks/stripe` в Dashboard с событиями `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+Оплата: карта `4242 4242 4242 4242`, любая будущая дата, любой CVC (отказ — `4000 0000 0000 0002`, 3-D Secure — `4000 0025 0000 3155`). Для постоянного адреса вместо CLI можно добавить endpoint `PUBLIC_URL/api/webhooks/stripe` в Dashboard и указать его `whsec_…` в `STRIPE_WEBHOOK_SECRET`; события: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`.
 
 ## Подключение к 1С (OData)
 
